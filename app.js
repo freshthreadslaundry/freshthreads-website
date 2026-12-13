@@ -14,9 +14,41 @@
     menu.setAttribute('aria-label', 'Open navigation');
   }));
   const dialog = document.querySelector('#booking-dialog');
-  document.querySelectorAll('[data-book]').forEach(button => button.addEventListener('click', () => {
-    if (dialog) dialog.showModal();
-    else window.open('https://wa.me/917036022033?text=' + encodeURIComponent('Hi Fresh Threads! I’d like to arrange a pickup. Please share availability and pricing.'), '_blank', 'noopener');
+  const buttons = document.querySelectorAll('[data-book]');
+  const mobileNote = document.querySelector('.mobile-book > span');
+  const contact = 'https://wa.me/917036022033?text=' +
+    encodeURIComponent('Hi Fresh Threads! Could you tell me more about your laundry services?');
+  let enabled = false;
+  function showPickup(available) {
+    enabled = available;
+    document.body.classList.toggle('pickup-on', enabled);
+    buttons.forEach(button => {
+      button.textContent = enabled ? 'Book pickup ' : 'Get in touch ';
+      const arrow = document.createElement('span');
+      arrow.textContent = '↗';
+      button.append(arrow);
+    });
+    if (mobileNote) mobileNote.textContent = enabled ? '₹500 minimum order for pickup' : 'Chat with us on WhatsApp';
+    if (!enabled && dialog?.open) dialog.close();
+  }
+  async function refreshPickup() {
+    if (document.hidden) return;
+    try {
+      const response = await fetch('https://sta.freshthreadslaundry.co.in/api/pickup-status', {
+        cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(5000)
+      });
+      showPickup(response.ok && (await response.json()).enabled === true);
+    } catch {
+      showPickup(false);
+    }
+  }
+  showPickup(false);
+  refreshPickup();
+  setInterval(refreshPickup, 30000);
+  document.addEventListener('visibilitychange', refreshPickup);
+  buttons.forEach(button => button.addEventListener('click', () => {
+    if (enabled && dialog) dialog.showModal();
+    else window.open(contact, '_blank', 'noopener');
   }));
   dialog?.querySelector('.dialog-close').addEventListener('click', () => dialog.close());
   dialog?.addEventListener('click', event => {
@@ -88,6 +120,7 @@
   });
   document.querySelector('#booking-form')?.addEventListener('submit', event => {
     event.preventDefault();
+    if (!enabled) return;
     const form = new FormData(event.currentTarget);
     const area = form.get('area').trim();
     if (!area && !pickupLocation) { document.querySelector('#booking-area').setCustomValidity('Enter your area or use your current location.'); document.querySelector('#booking-area').reportValidity(); return; }
